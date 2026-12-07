@@ -25,7 +25,7 @@ Above the list, one chip per kind of change shows how many changes the version h
 | **Apps** | Browsers, terminal, editor, file manager, agents and other apps |
 | **Hardware** | Fixes for particular laptops, GPUs, Wi-Fi, audio, cameras and power. Usually most of the list, and most of it is for machines other than yours |
 | **System** | Kernel, boot, memory, disks, packages and services |
-| **Security** | sudo, polkit, fingerprint, FIDO2 and permissions |
+| **Security** | Admin rights, polkit, fingerprint, FIDO2 and permissions |
 | **Other** | Changes that fit no other group |
 
 Each change goes into one group, chosen from its wording. Chips with no changes are hidden. omaNews remembers the last chip you picked.
@@ -79,6 +79,25 @@ omarchy bar put io.github.youssofashraf.omanews --section right
 ```
 
 Upgrading from **What Changed** (`io.github.youssofashraf.what-changed`)? Remove that plugin and add this one. omaNews takes over the update you had already seen, so the dot won't come back for it.
+
+## Remove
+
+```bash
+omarchy plugin remove io.github.youssofashraf.omanews
+rm -f ~/.local/state/omarchy/omanews.json    # optional: the saved history and view settings
+```
+
+omaNews changes no configs, so there's nothing else to undo.
+
+## Dependencies
+
+omaNews only uses what every Omarchy install already has:
+
+- `bash`, `jq`, `pacman`, and GNU `coreutils`, `findutils`, `grep`, `sed` and `gawk`, which read the update data
+- `xdg-open`, which opens release notes, folders and the update log
+- `xdg-terminal-exec`, `diff` and `less`, which show **Compare**. If [`delta`](https://github.com/dandavison/delta) is installed, Compare uses it
+
+It needs no network access and no extra packages.
 
 ## Use
 

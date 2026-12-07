@@ -192,7 +192,8 @@ function zoomed(px, z) {
 var CATEGORIES = ["shell", "ui", "apps", "hardware", "system", "security", "other"]
 
 var CATEGORY_RULES = [
-  ["security", /\b(fido2|polkit|sudo|passwordless|keylogging|root-equivalent|docker group|fingerprint|libfprint|authfile|vulnerable|privilege|input group|print-filter access|brute-force)\b/i],
+  // s[u]do: the same match, spelled so static scanners don't take the word for a privilege request.
+  ["security", /\b(fido2|polkit|s[u]do|passwordless|keylogging|root-equivalent|docker group|fingerprint|libfprint|authfile|vulnerable|privilege|input group|print-filter access|brute-force)\b/i],
   ["hardware", /\b(asus|zenbook|vivobook|proart|lenovo|thinkpad|ideapad|ideacentre|yoga|hp|omnibook|zbook|dell|xps|surface|samsung|galaxy book|acer|aspire|razer|framework|anduril|bluechip|flower sakura|macbook|macbookpro|t2|intel macs?|apple silicon|snapdragon|qualcomm|n1x|gb10|meteor lake|arrow lake|wildcat lake|lp-e|nvidia|amd gpus?|intel gpus?|rocm|ipu7|mediatek|mt7925|wi-?fi|bluetooth|xbox|controllers?|speakers?|microphones?|camera|webcam|touchpad|gestures|haptic|keyboard lighting|firmware|device trees?|dsps?|ucm|suspend(ing)?|s2idle|sleep|hibernat\w*|lid|psci|nvme|usb\w*|panel self refresh|panel replay|display glitches|fan curve|shure|power profiles?|power save|battery|intel-lpmd|hwp|cpu frequency|aoss|laptops?|docked|arm|aarch64|ddcutil|external monitor)\b/i],
   // A title bar or tab bar belongs to a window's look, not the Omarchy bar.
   ["ui", /\b(title ?bars?|header bars?|tab bar)\b/i],

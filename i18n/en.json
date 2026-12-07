@@ -71,6 +71,6 @@
   "cat.apps.tip": "Browsers, terminal, editor, file manager and other apps",
   "cat.hardware.tip": "Fixes for particular laptops, GPUs, Wi-Fi, audio, cameras and power",
   "cat.system.tip": "Kernel, boot, memory, disks, packages and services",
-  "cat.security.tip": "Sudo, polkit, fingerprint, FIDO2 and permissions",
+  "cat.security.tip": "Admin rights, polkit, fingerprint, FIDO2 and permissions",
   "cat.other.tip": "Changes that fit no other group"
 }
