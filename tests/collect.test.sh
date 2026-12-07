@@ -52,7 +52,13 @@ check "packages per run"           '[.history[0].packages[].name] == ["omarchy-s
 check "new package has no from"    '.history[0].packages[1].from == ""'
 check "configs per update"         '[.history[0].configs[] | .path | split("/")[-1]] == ["monitors.lua","gone.conf"] and [.history[1].configs[] | .path | split("/")[-1]] == ["kitty.conf"]'
 check "replaced vs moved aside"    '[.history[0].configs[].kind] == ["replaced","backedUp"]'
-check "no log -> empty"            '.updateLog == ""'
+check "no log -> no button"        '.hasUpdateLog == false'
+check "path never in output"       '(tostring | contains("none.log")) | not'
+
+# The button shows only for a regular log of ours, never for a symlink to one.
+log_case() { WC_PACMAN_LOG="$t/pacman.log" WC_MIGRATIONS="$t/mig" WC_MIGRATION_STATE="$t/state" WC_CONFIG_DIR="$t/cfg" WC_UPDATE_LOG="$1" WC_PKG_VERSION="4.6.0-1" WC_PKG_URL="" bash "$here/collect.sh" | jq -r .hasUpdateLog; }
+echo log > "$t/update.log"; ln -s "$t/update.log" "$t/link.log"
+if [[ $(log_case "$t/update.log") == true && $(log_case "$t/link.log") == false ]]; then echo "ok   log button: file yes, symlink no"; else echo "FAIL log button"; failed=1; fi
 
 empty=$(WC_PACMAN_LOG=/nonexistent WC_MIGRATIONS="$t/mig" WC_MIGRATION_STATE="$t/state" WC_CONFIG_DIR="$t/cfg" WC_PKG_VERSION="" WC_PKG_URL="" bash "$here/collect.sh" 2>/dev/null)
 if jq -e '.history == []' >/dev/null <<<"$empty"; then echo "ok   no pacman log -> empty history"; else echo "FAIL no pacman log"; failed=1; fi

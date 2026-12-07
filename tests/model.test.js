@@ -2,7 +2,7 @@
 const fs = require("fs")
 const src = fs.readFileSync(__dirname + "/../Model.js", "utf8").replace(".pragma library", "")
 const M = {}
-new Function("exports", src + "\nObject.assign(exports,{parse,parseStored,mergeHistory,sameHistory,updateKey,isUnseen,shortPath,dirOf,compareArgv,DIFF_SCRIPT,clampZoom,stepZoom,zoomed,ZOOM_MIN,ZOOM_MAX,categorize,categoryCounts,filterNotes,isCategory,CATEGORIES,queryWords,searchNotes,searchPackages,searchConfigs,withQuery,queryFor,MAX_QUERY})")(M)
+new Function("exports", src + "\nObject.assign(exports,{parse,parseStored,mergeHistory,sameHistory,updateKey,isUnseen,shortPath,dirOf,compareArgv,DIFF_SCRIPT,clampZoom,stepZoom,zoomed,ZOOM_MIN,ZOOM_MAX,categorize,categoryCounts,filterNotes,isCategory,CATEGORIES,queryWords,searchNotes,searchPackages,searchConfigs,withQuery,queryFor,MAX_QUERY,parseLog})")(M)
 
 const ev = {
   kind: "upgraded", from: "4.5.0", to: "4.6.0", updatedAt: 1796549455,
@@ -16,7 +16,7 @@ const ev = {
 }
 const older = { kind: "upgraded", from: "4.0.2", to: "4.5.0", updatedAt: 1795400000, notes: [{ id: "0", text: "Older" }] }
 const install = { kind: "installed", from: "", to: "4.0.2", updatedAt: 1795410000 }
-const doc = (h, extra) => JSON.stringify(Object.assign({ version: "4.6.0", pending: 0, updateLog: "", configDir: "/home/u/.config", history: h }, extra || {}))
+const doc = (h, extra) => JSON.stringify(Object.assign({ version: "4.6.0", pending: 0, hasUpdateLog: false, configDir: "/home/u/.config", history: h }, extra || {}))
 const rep = M.parse(doc([ev, older, install]))
 const r = rep.history[0]
 const one = (e) => M.parse(doc([Object.assign({}, ev, e)])).history[0]
@@ -100,6 +100,12 @@ const cases = [
   ["clearing a query drops it", !("a@1" in M.withQuery({ "a@1": "dock" }, "a@1", ""))],
   ["queries ignore proto keys", M.queryFor({}, "__proto__") === "" && M.queryFor({}, "toString") === "" && M.queryFor(M.withQuery({}, "__proto__", "x"), "constructor") === ""],
   ["queries bounded", Object.keys(Array.from({ length: 80 }).reduce((m, _, i) => M.withQuery(m, "k" + i, "q"), {})).length <= 51],
+  ["log flag only from a real true", M.parse(doc([], { hasUpdateLog: "yes" })).hasUpdateLog === false && M.parse(doc([], { hasUpdateLog: true })).hasUpdateLog === true],
+  ["no log path accepted from data", !("updateLog" in M.parse(doc([], { updateLog: "/tmp/evil" })))],
+  ["parseLog ok", (() => { const l = M.parseLog('{"ok":true,"text":"hi","truncated":false}'); return l.ok && l.text === "hi" && !l.truncated })()],
+  ["parseLog errors whitelisted", M.parseLog('{"ok":false,"error":"symlink"}').error === "symlink" && M.parseLog('{"ok":false,"error":"<b>x</b>"}').error === "unreadable"],
+  ["parseLog garbage", M.parseLog("nope").ok === false && M.parseLog("null").ok === false && M.parseLog('{"ok":true,"text":5}').ok === false],
+  ["parseLog bounded", M.parseLog(JSON.stringify({ ok: true, text: "x".repeat(400000) })).text.length === 300000],
   ["compare passes paths as args, not script", argv.slice(-2).join("|") === "/h/.config/a$(id).bak.1|/h/.config/a$(id)" && !M.DIFF_SCRIPT.includes("$(id)")],
 ]
 let failed = 0

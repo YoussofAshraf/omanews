@@ -8,7 +8,7 @@ After an update, the newspaper icon on the bar gets a small dot. Click it to see
 - **What's new**: one line for each change the update made to your system, newest first.
 - **Your configs**: each config the update replaced with a new default or moved aside. Your old version is always kept as a backup. **Compare** opens a diff of your old file against the current one, and **Folder** opens the folder that holds both.
 - **Also updated**: the other Omarchy packages that moved in the same run, including new ones.
-- Buttons for the full **release notes** on GitHub and, while it still exists, the **update log**.
+- Buttons for the full **release notes** on GitHub and, while it still exists, the **update log**, shown right in the card.
 
 Opening the card clears the dot. If some migrations still need to run, the card says so and gives you a **Run now** button.
 
@@ -70,6 +70,18 @@ It only reads Omarchy's own files and never sends anything over the network:
 | What's new | `$OMARCHY_PATH/migrations/*.sh`: the line each migration prints. Each migration is matched to the update it ran after, using the marker Omarchy leaves in `~/.local/state/omarchy/migrations` |
 | Your configs | `~/.config/**/<file>.bak.<unix time>` files from the hour after each update. These are the backups `omarchy-refresh-config` and migrations leave |
 | Also updated | `omarchy-*` packages in the same pacman run |
+| Update log | `/tmp/omarchy-update.log`, which `omarchy update` writes. It's read only when you press **Update log**, and only after the checks below |
+
+### The update log is checked before it's shown
+
+`omarchy update` writes its log to `/tmp`, where every user can create files. So the path alone proves nothing: someone else could put a symlink or a file of their own there. `read-log.py` opens the log without following symlinks. Then it checks the file it actually opened, so nothing can be swapped in between the check and the read. The file must be:
+
+- a regular file (not a symlink, FIFO or device)
+- owned by you
+- not writable by anyone else
+- not hard-linked to another file
+
+If any check fails, the card says why and shows nothing. If they all pass, it shows the end of the log (at most 256 KiB) as plain, read-only text, with terminal escape codes and control characters removed. The log's path is never handed to another program.
 
 The **Release notes** button only opens `https://github.com/<repo>/releases/tag/v<version>` in your browser. The plugin never fetches that page itself.
 
@@ -104,7 +116,8 @@ omaNews changes no configs, so there's nothing else to undo.
 omaNews only uses what every Omarchy install already has:
 
 - `bash`, `jq`, `pacman`, and GNU `coreutils`, `findutils`, `grep`, `sed` and `gawk`, which read the update data
-- `xdg-open`, which opens release notes, folders and the update log
+- `python3`, which reads the update log safely (Omarchy depends on it)
+- `xdg-open`, which opens release notes and config folders
 - `xdg-terminal-exec`, `diff` and `less`, which show **Compare**. If [`delta`](https://github.com/dandavison/delta) is installed, Compare uses it
 
 It needs no network access and no extra packages.
@@ -124,6 +137,7 @@ omarchy-shell io.github.youssofashraf.omanews refresh    # check again now
 omarchy-shell io.github.youssofashraf.omanews zoomIn     # also zoomOut, zoomReset
 omarchy-shell io.github.youssofashraf.omanews filter ui  # all, shell, ui, apps, hardware, system, security, other
 omarchy-shell io.github.youssofashraf.omanews search "dock"   # search the update on screen
+omarchy-shell io.github.youssofashraf.omanews showLog         # show the last update's log
 ```
 
 To get the dot the moment an update finishes, add this line to `~/.config/omarchy/hooks/post-update`:
@@ -150,6 +164,7 @@ omaNews ships in English and Arabic and follows the language set in Omarchy. To 
 ```bash
 node tests/model.test.js      # parsing, bounds, history merge, badge, zoom, categories, search
 bash tests/collect.test.sh    # collector against a fake Omarchy tree with three versions
+bash tests/read-log.test.sh   # the log reader refuses symlinks, FIFOs, shared and linked files
 omarchy plugin validate .
 ```
 

@@ -90,5 +90,16 @@
   "cat.security.tip": "صلاحيات المدير وpolkit والبصمة وFIDO2 والأذونات",
   "cat.other.tip": "تغييرات لا تنتمي لأي فئة أخرى",
   "search.placeholder": "ابحث في تغييرات %1 وإعداداته وحزمه",
-  "search.none": "لا شيء في هذا التحديث يطابق «%1»."
+  "search.none": "لا شيء في هذا التحديث يطابق «%1».",
+  "log.title": "سجل التحديث",
+  "log.back": "عُد إلى الأخبار",
+  "log.truncated": "يُعرض آخر السجل.",
+  "action.log.tip": "اعرض سجل آخر تحديث",
+  "log.error.missing": "سجل التحديث لم يعد موجودًا. يحتفظ به Omarchy في ‎/tmp حتى إعادة التشغيل.",
+  "log.error.symlink": "لم يُعرض: ‎/tmp/omarchy-update.log رابط رمزي وليس السجل الذي كتبه Omarchy.",
+  "log.error.not-regular": "لم يُعرض: ‎/tmp/omarchy-update.log ليس ملفًا عاديًا.",
+  "log.error.not-owner": "لم يُعرض: ‎/tmp/omarchy-update.log يخص مستخدمًا آخر.",
+  "log.error.writable-by-others": "لم يُعرض: يمكن لمستخدمين آخرين الكتابة في ‎/tmp/omarchy-update.log.",
+  "log.error.linked": "لم يُعرض: ‎/tmp/omarchy-update.log مرتبط بملف آخر.",
+  "log.error.unreadable": "تعذّرت قراءة سجل التحديث."
 }

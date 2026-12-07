@@ -111,7 +111,39 @@ BarWidget {
     popupOpen = false
     notesExpanded = false
     showHistory = false
+    showingLog = false
     selectedKey = ""
+  }
+
+  // ---------- Update log ----------
+  // The log sits in /tmp, where any user can put a file or a symlink, so it
+  // is never handed to another program by path. read-log.py opens it without
+  // following links, checks the opened file (a regular file of ours, writable
+  // by no one else, one link), and returns cleaned text that the card shows as
+  // plain text.
+  readonly property string logReader: Qt.resolvedUrl("read-log.py").toString().replace(/^file:\/\//, "")
+  property bool showingLog: false
+  property var logResult: null
+
+  function openLog() {
+    showingLog = true
+    showHistory = false
+    logResult = null
+    if (!logProc.running) logProc.running = true
+  }
+
+  function closeLog() { showingLog = false }
+
+  Process {
+    id: logProc
+    // -I: isolated mode, so nothing in the environment or the working
+    // directory can change what Python loads.
+    command: ["python3", "-I", root.logReader]
+    stdout: StdioCollector {
+      id: logOut
+      onStreamFinished: root.logResult = Model.parseLog(logOut.text)
+    }
+    onExited: function(code) { if (root.logResult === null) root.logResult = { ok: false, error: "unreadable" } }
   }
 
   function refresh() {
@@ -291,6 +323,7 @@ BarWidget {
   // omarchy-shell io.github.youssofashraf.omanews zoomIn | zoomOut | zoomReset
   // omarchy-shell io.github.youssofashraf.omanews filter shell   (all, shell, ui, apps, hardware, system, security, other)
   // omarchy-shell io.github.youssofashraf.omanews search "dock"  (searches the update on screen)
+  // omarchy-shell io.github.youssofashraf.omanews showLog        (the last update's log, checked first)
   ShellIpc {
     target: root.pluginId
     function refresh(): void { root.broadcast("refresh") }
@@ -300,6 +333,7 @@ BarWidget {
     function zoomOut(): void { root.zoomOut() }
     function zoomReset(): void { root.zoomReset() }
     function filter(category: string): void { root.setFilter(String(category)) }
+    function showLog(): void { if (!root.popupOpen) root.toggle(); root.openLog() }
     function search(text: string): void { searchField.text = String(text).slice(0, Model.MAX_QUERY) }
   }
 
@@ -465,7 +499,8 @@ BarWidget {
     readonly property real gap: Style.space(10)
     // The sidebar grows with the text, but never past a third of the card.
     readonly property real sidebarWidth: Math.min(Style.space(250) * root.zoom, width / 3)
-    readonly property real naturalBody: root.showHistory && !root.maximized ? historyColumn.implicitHeight : column.implicitHeight
+    readonly property real naturalBody: root.showingLog ? Style.space(520)
+      : root.showHistory && !root.maximized ? historyColumn.implicitHeight : column.implicitHeight
 
     contentWidth: root.maximized
       ? popup.fittedContentWidth(100000)
@@ -521,11 +556,11 @@ BarWidget {
         spacing: Style.space(4)
 
         PanelActionButton {
-          visible: !root.selectedIsLatest && root.selected !== null
+          visible: root.showingLog || (!root.selectedIsLatest && root.selected !== null)
           iconText: "\u{F0141}"
           foreground: Commons.Color.popups.text
-          tooltipText: strings.t("history.backToLatest")
-          onClicked: root.select(root.latest)
+          tooltipText: strings.t(root.showingLog ? "log.back" : "history.backToLatest")
+          onClicked: root.showingLog ? root.closeLog() : root.select(root.latest)
         }
         PanelActionButton {
           iconText: "\u{F06EC}"
@@ -625,7 +660,7 @@ BarWidget {
     // Search the update on screen: its changes, configs and packages.
     TextField {
       id: searchField
-      visible: root.selected !== null && (root.maximized || !root.showHistory)
+      visible: root.selected !== null && !root.showingLog && (root.maximized || !root.showHistory)
       anchors.top: head.bottom
       anchors.topMargin: popup.gap
       anchors.right: parent.right
@@ -639,7 +674,8 @@ BarWidget {
       onTextChanged: root.setQuery(text)
       // Esc clears the search first, then closes the card.
       Keys.onEscapePressed: function(event) {
-        if (text !== "") text = ""
+        if (root.showingLog) root.closeLog()
+        else if (text !== "") text = ""
         else root.close()
         event.accepted = true
       }
@@ -651,10 +687,64 @@ BarWidget {
       }
     }
 
+    // The update log, as checked plain text (see openLog).
+    Flickable {
+      id: logFlick
+      visible: root.showingLog
+      anchors.top: head.bottom
+      anchors.topMargin: popup.gap
+      anchors.right: parent.right
+      anchors.bottom: actions.top
+      anchors.bottomMargin: popup.gap
+      width: root.maximized ? parent.width - popup.sidebarWidth - Style.space(25) : parent.width
+      contentWidth: width
+      contentHeight: logColumn.implicitHeight
+      clip: true
+      boundsBehavior: Flickable.StopAtBounds
+      flickableDirection: Flickable.VerticalFlick
+      interactive: contentHeight > height
+      ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+      // Open at the end, where the update finished.
+      onContentHeightChanged: if (root.showingLog && contentHeight > height) contentY = contentHeight - height
+
+      WheelScroll { flickable: logFlick; acceptedModifiers: Qt.NoModifier }
+      ZoomWheel {}
+
+      Column {
+        id: logColumn
+        width: logFlick.width - (logFlick.contentHeight > logFlick.height ? Style.space(10) : 0)
+        spacing: Style.space(6)
+
+        Header { text: strings.t("log.title") }
+        Dim {
+          text: root.logResult === null ? strings.t("loading")
+            : root.logResult.ok ? (root.logResult.truncated ? strings.t("log.truncated") : "")
+            : strings.t("log.error." + root.logResult.error)
+          visible: text !== ""
+          color: root.logResult !== null && !root.logResult.ok ? Commons.Color.warning : Qt.darker(Commons.Color.popups.text, 1.45)
+        }
+        // TextEdit for selection and copying; PlainText, read-only, so the log
+        // can never be read as markup.
+        TextEdit {
+          visible: root.logResult !== null && root.logResult.ok
+          width: parent.width
+          readOnly: true
+          selectByMouse: true
+          textFormat: TextEdit.PlainText
+          wrapMode: TextEdit.WrapAnywhere
+          color: Commons.Color.popups.text
+          selectionColor: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.35)
+          font.family: Style.font.family
+          font.pixelSize: Model.zoomed(Style.font.bodySmall, root.zoom)
+          text: root.logResult !== null && root.logResult.ok ? root.logResult.text : ""
+        }
+      }
+    }
+
     // The news of the selected version.
     Flickable {
       id: flick
-      visible: root.maximized || !root.showHistory
+      visible: !root.showingLog && (root.maximized || !root.showHistory)
       anchors.top: searchField.visible ? searchField.bottom : head.bottom
       anchors.topMargin: popup.gap
       anchors.right: parent.right
@@ -928,10 +1018,12 @@ BarWidget {
         onClicked: { var url = root.selected.notesUrl; root.close(); Commons.Util.execArgv(["xdg-open", url]) }
       }
       Button {
-        visible: root.selectedIsLatest && root.report !== null && root.report.updateLog !== ""
+        visible: root.selectedIsLatest && root.report !== null && root.report.hasUpdateLog
         bordered: true
+        selected: root.showingLog
         text: strings.t("action.log")
-        onClicked: { var log = root.report.updateLog; root.close(); Commons.Util.execArgv(["xdg-open", log]) }
+        tooltipText: strings.t("action.log.tip")
+        onClicked: root.showingLog ? root.closeLog() : root.openLog()
       }
       Button {
         bordered: true

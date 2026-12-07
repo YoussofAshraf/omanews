@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.youssofashraf.omanews",
   "name": "omaNews",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "author": "YoussofAshraf",
   "license": "MIT",
   "description": "The news of every Omarchy update: a bar badge after an update, what changed (searchable, and filterable by shell, look & feel, apps, hardware, system, security), which of your configs were replaced, and a history of every version. Maximizes to full screen and zooms.",

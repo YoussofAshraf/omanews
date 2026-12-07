@@ -22,6 +22,9 @@ pacman_log=${WC_PACMAN_LOG:-/var/log/pacman.log}
 migrations_dir=${WC_MIGRATIONS:-$OMARCHY_PATH/migrations}
 migration_state=${WC_MIGRATION_STATE:-$HOME/.local/state/omarchy/migrations}
 config_dir=${WC_CONFIG_DIR:-$HOME/.config}
+# Omarchy's update log lives in /tmp, which every user can write to. Here it
+# only decides whether to offer the Update log button; read-log.py checks the
+# file again, on the descriptor it reads, and the path is never passed on.
 update_log=${WC_UPDATE_LOG:-/tmp/omarchy-update.log}
 
 max_events=30
@@ -166,14 +169,13 @@ if [[ -d $migrations_dir ]]; then
 fi
 
 has_log=false
-[[ -f $update_log && -r $update_log ]] && has_log=true
+[[ -f $update_log && ! -L $update_log && -O $update_log && -r $update_log ]] && has_log=true
 
 printf '%s\n' "${out[@]+"${out[@]}"}" | jq -R -s -c \
   --arg version "$(clip "$(strip_rel "$version")")" \
   --arg repo "$url" \
   --argjson pending "$pending" \
   --argjson hasLog "$has_log" \
-  --arg log "$update_log" \
   --arg configDir "$config_dir" \
   --argjson maxItems "$max_items" '
   split("\n") | map(select(length > 0) | split("\t")) as $rows
@@ -181,7 +183,7 @@ printf '%s\n' "${out[@]+"${out[@]}"}" | jq -R -s -c \
   | {
       version: $version,
       pending: $pending,
-      updateLog: (if $hasLog then $log else "" end),
+      hasUpdateLog: $hasLog,
       configDir: $configDir,
       history: [ $events | reverse[] | . as $e | {
         kind: $e[2], from: $e[3], to: $e[4], updatedAt: ($e[5] | tonumber),

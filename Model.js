@@ -93,7 +93,9 @@ function parse(text) {
   return {
     version: str(raw.version, 40),
     pending: num(raw.pending),
-    updateLog: isPath(raw.updateLog) ? str(raw.updateLog, 300) : "",
+    // Only whether a log exists: its path is fixed in read-log.py and never
+    // comes from data.
+    hasUpdateLog: raw.hasUpdateLog === true,
     configDir: isPath(raw.configDir) ? str(raw.configDir, 300) : "",
     history: entries(raw.history, entry)
   }
@@ -289,4 +291,18 @@ function withQuery(map, key, query) {
 function queryFor(map, key) {
   if (!map || !key || !Object.prototype.hasOwnProperty.call(map, key)) return ""
   return typeof map[key] === "string" ? map[key] : ""
+}
+
+// ---------- Update log ----------
+var LOG_ERRORS = { missing: 1, symlink: 1, "not-regular": 1, "not-owner": 1, "writable-by-others": 1, linked: 1, unreadable: 1 }
+var MAX_LOG = 300000
+
+// read-log.py's JSON, bounded and well-typed: { ok, text, truncated } or { ok: false, error }.
+function parseLog(text) {
+  var raw
+  try { raw = JSON.parse(text) } catch (e) { return { ok: false, error: "unreadable" } }
+  if (!raw || typeof raw !== "object") return { ok: false, error: "unreadable" }
+  if (raw.ok === true && typeof raw.text === "string")
+    return { ok: true, text: raw.text.slice(-MAX_LOG), truncated: raw.truncated === true || raw.text.length > MAX_LOG }
+  return { ok: false, error: LOG_ERRORS[raw.error] === 1 ? raw.error : "unreadable" }
 }

@@ -74,5 +74,16 @@
   "cat.security.tip": "Admin rights, polkit, fingerprint, FIDO2 and permissions",
   "cat.other.tip": "Changes that fit no other group",
   "search.placeholder": "Search %1's changes, configs and packages",
-  "search.none": "Nothing in this update matches “%1”."
+  "search.none": "Nothing in this update matches “%1”.",
+  "log.title": "Update log",
+  "log.back": "Back to the news",
+  "log.truncated": "Showing the end of the log.",
+  "action.log.tip": "Show the log of the last update",
+  "log.error.missing": "The update log is gone. Omarchy keeps it in /tmp until you restart.",
+  "log.error.symlink": "Not shown: /tmp/omarchy-update.log is a symlink, not the log Omarchy wrote.",
+  "log.error.not-regular": "Not shown: /tmp/omarchy-update.log is not a regular file.",
+  "log.error.not-owner": "Not shown: /tmp/omarchy-update.log belongs to another user.",
+  "log.error.writable-by-others": "Not shown: other users can write to /tmp/omarchy-update.log.",
+  "log.error.linked": "Not shown: /tmp/omarchy-update.log is hard-linked to another file.",
+  "log.error.unreadable": "The update log couldn't be read."
 }
