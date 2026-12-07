@@ -1,22 +1,54 @@
-# What Changed
+# omaNews
 
-An [Omarchy](https://omarchy.org) shell plugin that tells you what the last Omarchy update did.
+The news of every [Omarchy](https://omarchy.org) update, on your bar. You can filter it by kind of change, read it full screen, and zoom the text.
 
-After an update, the sparkle icon on the bar gets a small dot. Click it to open a card with:
+After an update, the newspaper icon on the bar gets a small dot. Click it to see what the update did:
 
 - **The new version**, the version you came from, and when the update ran.
 - **What's new**: one line for each change the update made to your system, newest first.
 - **Your configs**: each config the update replaced with a new default or moved aside. Your old version is always kept as a backup. **Compare** opens a diff of your old file against the current one, and **Folder** opens the folder that holds both.
-- **Also updated**: the other Omarchy packages that were upgraded in the same run.
+- **Also updated**: the other Omarchy packages that moved in the same run, including new ones.
 - Buttons for the full **release notes** on GitHub and, while it still exists, the **update log**.
 
 Opening the card clears the dot. If some migrations still need to run, the card says so and gives you a **Run now** button.
 
-![What Changed card](preview.png)
+![omaNews card](preview.png)
+
+### Filters
+
+Above the list, one chip per kind of change shows how many changes the version has of that kind. Click one to read only those changes:
+
+| Chip | What's in it |
+|---|---|
+| **Shell** | The bar, dock, panels, launcher, notifications, workspaces and keybindings |
+| **Look & feel** | Themes, icons, title bars, fonts, boot splash and login screen |
+| **Apps** | Browsers, terminal, editor, file manager, agents and other apps |
+| **Hardware** | Fixes for particular laptops, GPUs, Wi-Fi, audio, cameras and power. Usually most of the list, and most of it is for machines other than yours |
+| **System** | Kernel, boot, memory, disks, packages and services |
+| **Security** | sudo, polkit, fingerprint, FIDO2 and permissions |
+| **Other** | Changes that fit no other group |
+
+Each change goes into one group, chosen from its wording. Chips with no changes are hidden. omaNews remembers the last chip you picked.
+
+### Zoom
+
+The 󰛬 and 󰛭 buttons in the card's header make the text smaller or larger, from 70% to 200%. You can also hold **Ctrl** and scroll anywhere on the card. Click the percentage to go back to 100%. The card, its columns and the history sidebar resize with the text, and omaNews remembers your zoom.
+
+### History
+
+The history button (󰋚) lists every Omarchy install and update on this machine, newest first: the version change, when it happened, and how many changes and configs it touched. Click one to read its news. The **‹** button takes you back to the latest update.
+
+omaNews saves the news of each version as it finds it. Older versions stay in the history even after pacman's log rotates them out.
+
+### Maximize
+
+The maximize button (󰊓) grows the card to fill the screen. The history becomes a sidebar, and the changes are laid out in as many columns as fit, up to four on a wide screen. Every change is listed, so there's no **Show more**. omaNews remembers whether you last used the full-screen view or the small card.
+
+![omaNews maximized](preview-maximized.png)
 
 ## Why
 
-Omarchy updates come often. People miss new features or wonder why something moved. All the answers are already on your machine. This plugin collects them in one place.
+Omarchy updates come often. People miss new features or wonder why something moved. All the answers are already on your machine. omaNews collects them in one place and keeps them.
 
 ## What it reads
 
@@ -24,27 +56,29 @@ It only reads Omarchy's own files and never sends anything over the network:
 
 | What | From |
 |---|---|
-| Versions and update time | `/var/log/pacman.log` (the last `omarchy` upgrade) and `pacman -Q` |
-| What's new | `$OMARCHY_PATH/migrations/*.sh`: the line each migration prints, for the migrations that ran with this update (`~/.local/state/omarchy/migrations`) |
-| Your configs | `~/.config/**/<file>.bak.<unix time>` files, the backups `omarchy-refresh-config` and migrations leave, from the hour after the update |
-| Also updated | `omarchy-*` packages in the same pacman transaction |
+| Versions and dates | `/var/log/pacman.log`: each `omarchy` install or upgrade, and `pacman -Q` |
+| What's new | `$OMARCHY_PATH/migrations/*.sh`: the line each migration prints. Each migration is matched to the update it ran after, using the marker Omarchy leaves in `~/.local/state/omarchy/migrations` |
+| Your configs | `~/.config/**/<file>.bak.<unix time>` files from the hour after each update. These are the backups `omarchy-refresh-config` and migrations leave |
+| Also updated | `omarchy-*` packages in the same pacman run |
 
 The **Release notes** button only opens `https://github.com/<repo>/releases/tag/v<version>` in your browser. The plugin never fetches that page itself.
 
-The plugin writes one file, `~/.local/state/omarchy/what-changed.json`. It holds the last update you looked at.
+omaNews writes one file, `~/.local/state/omarchy/omanews.json`. It holds the history, the last update you looked at, and your view settings: full screen or small card, zoom, and filter.
 
 ## Install
 
 ```bash
-omarchy plugin add https://github.com/YoussofAshraf/omarchy-what-changed.git --enable
+omarchy plugin add https://github.com/YoussofAshraf/omanews.git --enable
 ```
 
 Or put it on the bar later:
 
 ```bash
-omarchy plugin enable io.github.youssofashraf.what-changed
-omarchy bar put io.github.youssofashraf.what-changed --section right
+omarchy plugin enable io.github.youssofashraf.omanews
+omarchy bar put io.github.youssofashraf.omanews --section right
 ```
+
+Upgrading from **What Changed** (`io.github.youssofashraf.what-changed`)? Remove that plugin and add this one. omaNews takes over the update you had already seen, so the dot won't come back for it.
 
 ## Use
 
@@ -55,14 +89,17 @@ omarchy bar put io.github.youssofashraf.what-changed --section right
 From a terminal or a keybinding:
 
 ```bash
-omarchy-shell io.github.youssofashraf.what-changed toggle    # open or close the card
-omarchy-shell io.github.youssofashraf.what-changed refresh   # check again now
+omarchy-shell io.github.youssofashraf.omanews toggle     # open or close the card
+omarchy-shell io.github.youssofashraf.omanews maximize   # switch between the small card and full screen
+omarchy-shell io.github.youssofashraf.omanews refresh    # check again now
+omarchy-shell io.github.youssofashraf.omanews zoomIn     # also zoomOut, zoomReset
+omarchy-shell io.github.youssofashraf.omanews filter ui  # all, shell, ui, apps, hardware, system, security, other
 ```
 
 To get the dot the moment an update finishes, add this line to `~/.config/omarchy/hooks/post-update`:
 
 ```bash
-omarchy-shell -q io.github.youssofashraf.what-changed refresh
+omarchy-shell -q io.github.youssofashraf.omanews refresh
 ```
 
 ## Settings
@@ -72,17 +109,17 @@ These are optional. Set them on the widget's entry in `~/.config/omarchy/shell.j
 | Key | Default | |
 |---|---|---|
 | `showWhenSeen` | `true` | Keep the icon on the bar after you've seen the update. Set it to `false` to show the icon only when there's something new. |
-| `firstNotes` | `6` | How many changes to list before **Show more**. |
+| `firstNotes` | `6` | How many changes the small card lists before **Show more**. |
 
 ## Languages
 
-The plugin ships in English and Arabic and follows the language set in Omarchy. To add a language, add `i18n/<code>.json`.
+omaNews ships in English and Arabic and follows the language set in Omarchy. To add a language, add `i18n/<code>.json`.
 
 ## Development
 
 ```bash
-node tests/model.test.js      # parsing, bounds, badge logic
-bash tests/collect.test.sh    # collector against a fake Omarchy tree
+node tests/model.test.js      # parsing, bounds, history merge, badge, zoom, categories
+bash tests/collect.test.sh    # collector against a fake Omarchy tree with three versions
 omarchy plugin validate .
 ```
 

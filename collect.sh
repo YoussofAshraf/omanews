@@ -1,11 +1,15 @@
 #!/bin/bash
-# What Changed — collects facts about the most recent Omarchy update and prints
-# them as one JSON object on stdout. Read-only: it touches nothing, runs no
-# network requests, and only reads Omarchy's own files:
-#   pacman's log (when the omarchy package moved, and which omarchy-* packages
-#   moved with it), the migrations Omarchy shipped and the markers it leaves
-#   after running them, and the *.bak.<epoch> copies omarchy-refresh-config
-#   leaves next to a config it replaced.
+# omaNews collector: prints one JSON object describing every Omarchy install
+# or update pacman's log remembers (newest first), each with what it changed.
+#
+# Read-only, no network. It reads only Omarchy's own files:
+#   - pacman's log: when the omarchy package moved, and which omarchy-*
+#     packages moved with it;
+#   - $OMARCHY_PATH/migrations: the line each migration prints says what it
+#     does; the markers in ~/.local/state/omarchy/migrations say when it ran,
+#     which ties it to the update it ran after;
+#   - ~/.config/**/<file>.bak.<unix time>: the copies Omarchy keeps of a config
+#     it replaced or moved aside.
 #
 # Paths can be overridden for tests: WC_PACMAN_LOG, WC_MIGRATIONS,
 # WC_MIGRATION_STATE, WC_CONFIG_DIR, WC_UPDATE_LOG, WC_PKG_VERSION, WC_PKG_URL.
@@ -20,75 +24,136 @@ migration_state=${WC_MIGRATION_STATE:-$HOME/.local/state/omarchy/migrations}
 config_dir=${WC_CONFIG_DIR:-$HOME/.config}
 update_log=${WC_UPDATE_LOG:-/tmp/omarchy-update.log}
 
+max_events=30
 max_items=400
 max_len=300
 
 clip() { local s=${1//[$'\t\r\n']/ }; printf '%s' "${s:0:max_len}"; }
+strip_rel() { local v=${1#*:}; printf '%s' "${v%-*}"; }
 
-# Installed version and project URL, from the package (edge installs omarchy-dev).
-version=${WC_PKG_VERSION:-}
-url=${WC_PKG_URL:-}
-if [[ -z $version ]]; then
+# Installed version and project URL (the edge channel installs omarchy-dev).
+version=${WC_PKG_VERSION-}
+url=${WC_PKG_URL-}
+if [[ -z ${WC_PKG_VERSION+x} ]]; then
   for pkg in omarchy-dev omarchy; do
     version=$(pacman -Q "$pkg" 2>/dev/null | awk '{print $2}')
     if [[ -n $version ]]; then
-      [[ -n $url ]] || url=$(pacman -Qi "$pkg" 2>/dev/null | awk -F': ' '/^URL/{print $2; exit}')
+      url=$(pacman -Qi "$pkg" 2>/dev/null | awk -F': ' '/^URL/{print $2; exit}')
       break
     fi
   done
 fi
 [[ $url =~ ^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || url="https://github.com/basecamp/omarchy"
 
-# The last time pacman moved the omarchy package.
-from="" to="" stamp="" epoch=0
+# ---- pacman's log: Omarchy's own package lines, with one date call for all.
+log_lines=() log_times=()
 if [[ -r $pacman_log ]]; then
-  line=$(tail -n 200000 "$pacman_log" | grep -E '\[ALPM\] (upgraded|downgraded|reinstalled) omarchy(-dev)? \(' | tail -n 1)
-  re_main='^\[([^]]+)\] \[ALPM\] ([a-z]+) omarchy(-dev)? \(([^ ]+)( -> ([^ )]+))?\)'
-  if [[ $line =~ $re_main ]]; then
-    stamp=${BASH_REMATCH[1]}
-    if [[ -n ${BASH_REMATCH[6]} ]]; then from=${BASH_REMATCH[4]}; to=${BASH_REMATCH[6]}; else to=${BASH_REMATCH[4]}; fi
-    epoch=$(date -d "$stamp" +%s 2>/dev/null || echo 0)
-  fi
+  mapfile -t log_lines < <(tail -n 300000 "$pacman_log" | grep -E '\[ALPM\] (installed|upgraded|downgraded|reinstalled) omarchy' | tail -n 5000)
+  mapfile -t log_times < <(for l in "${log_lines[@]+"${log_lines[@]}"}"; do
+    [[ $l =~ ^\[([^]]+)\] ]] && printf '%s\n' "${BASH_REMATCH[1]}" || echo "1970-01-01"
+  done | date -f - +%s 2>/dev/null)
 fi
-[[ -n $version ]] || version=$to
 
-strip_rel() { local v=${1#*:}; printf '%s' "${v%-*}"; }
+re_main='^\[[^]]+\] \[ALPM\] (installed|upgraded|downgraded|reinstalled) omarchy(-dev)? \(([^ )]+)( -> ([^ )]+))?\)'
+re_pkg='^\[[^]]+\] \[ALPM\] (upgraded|downgraded|installed) (omarchy-[A-Za-z0-9_.+-]+) \(([^ )]+)( -> ([^ )]+))?\)'
 
-# Omarchy's own packages that moved in the same update (within 15 minutes).
-packages=()
-re_pkg='^\[([^]]+)\] \[ALPM\] (upgraded|downgraded) (omarchy-[A-Za-z0-9_.+-]+) \(([^ ]+) -> ([^ )]+)\)'
-if (( epoch > 0 )); then
-  mapfile -t pkg_lines < <(tail -n 200000 "$pacman_log" | grep -E '\[ALPM\] (upgraded|downgraded) omarchy-' | tail -n 2000)
-  # One date call for every timestamp, not one per line.
-  mapfile -t pkg_times < <(for l in "${pkg_lines[@]}"; do [[ $l =~ ^\[([^]]+)\] ]] && printf '%s\n' "${BASH_REMATCH[1]}" || echo "1970-01-01"; done | date -f - +%s 2>/dev/null)
-  for i in "${!pkg_lines[@]}"; do
-    l=${pkg_lines[$i]}; t=${pkg_times[$i]:-0}
-    (( t >= epoch - 900 && t <= epoch + 900 )) || continue
-    [[ $l =~ $re_pkg ]] || continue
-    [[ ${BASH_REMATCH[3]} == omarchy-dev ]] && continue
-    packages+=("$(clip "${BASH_REMATCH[3]}")"$'\t'"$(clip "$(strip_rel "${BASH_REMATCH[4]}")")"$'\t'"$(clip "$(strip_rel "${BASH_REMATCH[5]}")")")
-    (( ${#packages[@]} >= max_items )) && break
+# Events in log order (the log's order, not the clock's: an install from the
+# live ISO can be stamped in another time zone than the update after it).
+ev_kind=() ev_from=() ev_to=() ev_epoch=()
+for i in "${!log_lines[@]}"; do
+  [[ ${log_lines[$i]} =~ $re_main ]] || continue
+  ev_kind+=("${BASH_REMATCH[1]}")
+  if [[ -n ${BASH_REMATCH[5]} ]]; then
+    ev_from+=("$(strip_rel "${BASH_REMATCH[3]}")"); ev_to+=("$(strip_rel "${BASH_REMATCH[5]}")")
+  else
+    ev_from+=(""); ev_to+=("$(strip_rel "${BASH_REMATCH[3]}")")
+  fi
+  ev_epoch+=("${log_times[$i]:-0}")
+done
+n=${#ev_kind[@]}
+first=$(( n > max_events ? n - max_events : 0 ))
+
+# The window of time that belongs to event i: from just before it until just
+# before the next one. Migrations run minutes after the package lands.
+ev_start=() ev_end=()
+for (( i = 0; i < n; i++ )); do
+  s=$(( ev_epoch[i] - 120 ))
+  if (( i + 1 < n )); then e=$(( ev_epoch[i + 1] - 120 )); else e=9999999999; fi
+  (( e > s )) || e=$(( s + 86400 ))
+  ev_start+=("$s"); ev_end+=("$e")
+done
+
+# Sets hit to the event a timestamp falls in; fails for none or an install.
+# (No subshell: this runs once per migration marker.)
+event_for() {
+  local t=$1 k
+  for (( k = n - 1; k >= first; k-- )); do
+    if (( t >= ev_start[k] && t < ev_end[k] )); then
+      [[ ${ev_kind[k]} == installed ]] && return 1
+      hit=$k; return 0
+    fi
+  done
+  return 1
+}
+
+out=()
+for (( i = first; i < n; i++ )); do
+  out+=("E"$'\t'"$i"$'\t'"${ev_kind[i]}"$'\t'"$(clip "${ev_from[i]}")"$'\t'"$(clip "${ev_to[i]}")"$'\t'"${ev_epoch[i]}")
+done
+
+# Other omarchy-* packages that moved in the same run (within 15 minutes).
+if (( n > 0 )); then
+  for j in "${!log_lines[@]}"; do
+    [[ ${log_lines[$j]} =~ $re_pkg ]] || continue
+    name=${BASH_REMATCH[2]}
+    [[ $name == omarchy-dev ]] && continue
+    t=${log_times[$j]:-0}
+    if [[ -n ${BASH_REMATCH[5]} ]]; then pf=$(strip_rel "${BASH_REMATCH[3]}"); pt=$(strip_rel "${BASH_REMATCH[5]}"); else pf=""; pt=$(strip_rel "${BASH_REMATCH[3]}"); fi
+    for (( i = n - 1; i >= first; i-- )); do
+      if (( t >= ev_epoch[i] - 900 && t <= ev_epoch[i] + 900 )); then
+        out+=("P"$'\t'"$i"$'\t'"$(clip "$name")"$'\t'"$(clip "$pf")"$'\t'"$(clip "$pt")")
+        break
+      fi
+    done
   done
 fi
 
-# Migrations that ran with (or after) this update. Each one opens with an echo
-# line saying what it does; that line is the release note.
-notes=()
-if (( epoch > 0 )) && [[ -d $migration_state ]]; then
-  # One stat for every marker; names are <unix time>.sh, so a numeric sort is
-  # the order they shipped in.
+# Migrations, by the time their marker was written. Each one opens with an
+# echo line saying what it does; that line is the news. One awk reads them all.
+if (( n > 0 )) && [[ -d $migration_state ]]; then
+  declare -A mig_event=()
+  mig_files=()
   while read -r m name; do
-    name=${name##*/}
     [[ $name =~ ^[0-9]+\.sh$ ]] || continue
-    (( m >= epoch - 120 )) || continue
-    text=""
-    if [[ -r $migrations_dir/$name ]]; then
-      text=$(grep -m1 -E '^[[:space:]]*echo[[:space:]]' "$migrations_dir/$name" | sed -E 's/^[[:space:]]*echo[[:space:]]+(-e[[:space:]]+)?//; s/^"(.*)"[[:space:]]*$/\1/; s/^'"'"'(.*)'"'"'[[:space:]]*$/\1/; s/\\(["$`\\])/\1/g')
-    fi
-    [[ -n $text ]] || continue
-    notes+=("${name%.sh}"$'\t'"$(clip "$text")")
-    (( ${#notes[@]} >= max_items )) && break
+    event_for "$m" || continue
+    [[ -r $migrations_dir/$name ]] || continue
+    mig_event[${name%.sh}]=$hit
+    mig_files+=("$migrations_dir/$name")
   done < <(find "$migration_state" -maxdepth 1 -type f -name '*.sh' -printf '%T@ %f\n' 2>/dev/null | sed -E 's/^([0-9]+)[.0-9]* /\1 /' | sort -k2 -n)
+
+  if (( ${#mig_files[@]} )); then
+    while IFS=$'\t' read -r id text; do
+      [[ -n $text && -n ${mig_event[$id]-} ]] || continue
+      out+=("N"$'\t'"${mig_event[$id]}"$'\t'"$id"$'\t'"$(clip "$text")")
+    done < <(awk 'FNR == 1 { seen = 0 }
+      !seen && /^[[:space:]]*echo[[:space:]]/ {
+        f = FILENAME; sub(/.*\//, "", f); sub(/\.sh$/, "", f)
+        print f "\t" $0; seen = 1
+      }' "${mig_files[@]}" |
+      sed -E 's/\t[[:space:]]*echo[[:space:]]+(-e[[:space:]]+)?/\t/; s/\t"(.*)"[[:space:]]*$/\t\1/; s/\t'"'"'(.*)'"'"'[[:space:]]*$/\t\1/; s/\\(["$`\\])/\1/g')
+  fi
+fi
+
+# Configs Omarchy replaced or set aside, within an hour of the update.
+if (( n > 0 )) && [[ -d $config_dir ]]; then
+  while IFS= read -r -d '' bak; do
+    [[ $bak =~ ^(.+)\.bak\.([0-9]{9,11})$ ]] || continue
+    orig=${BASH_REMATCH[1]}; when=${BASH_REMATCH[2]}
+    event_for "$when" || continue; i=$hit
+    (( when <= ev_epoch[i] + 3600 )) || continue
+    if [[ -e $orig ]]; then kind=replaced; else kind=backedUp; fi
+    out+=("C"$'\t'"$i"$'\t'"$(clip "$orig")"$'\t'"$(clip "$bak")"$'\t'"$when"$'\t'"$kind")
+  done < <(find "$config_dir" -maxdepth 5 -name '*.bak.*' -type f -print0 2>/dev/null | sort -z)
 fi
 
 # Migrations shipped but not run yet.
@@ -100,43 +165,29 @@ if [[ -d $migrations_dir ]]; then
   done
 fi
 
-# Configs Omarchy replaced or set aside: <file>.bak.<unix time>, made during
-# or after this update.
-configs=()
-if (( epoch > 0 )) && [[ -d $config_dir ]]; then
-  while IFS= read -r -d '' bak; do
-    [[ $bak =~ ^(.+)\.bak\.([0-9]{9,11})$ ]] || continue
-    orig=${BASH_REMATCH[1]}
-    when=${BASH_REMATCH[2]}
-    # Omarchy replaces configs while it migrates, within minutes of the
-    # package; a backup made hours later was made by something else.
-    (( when >= epoch - 300 && when <= epoch + 3600 )) || continue
-    if [[ -e $orig ]]; then kind=replaced; else kind=backedUp; fi
-    configs+=("$(clip "$orig")"$'\t'"$(clip "$bak")"$'\t'"$when"$'\t'"$kind")
-    (( ${#configs[@]} >= max_items )) && break
-  done < <(find "$config_dir" -maxdepth 5 -name '*.bak.*' -type f -print0 2>/dev/null | sort -z)
-fi
-
 has_log=false
 [[ -f $update_log && -r $update_log ]] && has_log=true
 
-tag=$(strip_rel "$version")
-
-{
-  printf '%s\n' "${packages[@]+"${packages[@]}"}" | jq -R -s 'split("\n") | map(select(length>0) | split("\t") | {name:.[0], from:.[1], to:.[2]})'
-  printf '%s\n' "${notes[@]+"${notes[@]}"}" | jq -R -s 'split("\n") | map(select(length>0) | split("\t") | {id:.[0], text:.[1]})'
-  printf '%s\n' "${configs[@]+"${configs[@]}"}" | jq -R -s 'split("\n") | map(select(length>0) | split("\t") | {path:.[0], backup:.[1], time:(.[2]|tonumber), kind:.[3]})'
-} | jq -s -c \
-  --arg version "$(clip "$version")" \
-  --arg tag "$(clip "$tag")" \
-  --arg from "$(clip "$(strip_rel "$from")")" \
-  --arg to "$(clip "$(strip_rel "$to")")" \
-  --argjson epoch "${epoch:-0}" \
-  --arg url "$url/releases/tag/v$tag" \
+printf '%s\n' "${out[@]+"${out[@]}"}" | jq -R -s -c \
+  --arg version "$(clip "$(strip_rel "$version")")" \
+  --arg repo "$url" \
   --argjson pending "$pending" \
   --argjson hasLog "$has_log" \
   --arg log "$update_log" \
   --arg configDir "$config_dir" \
-  '{version:$version, from:$from, to:$to, updatedAt:$epoch, notesUrl:$url,
-    packages:.[0], notes:.[1], configs:.[2], pending:$pending,
-    updateLog:(if $hasLog then $log else "" end), configDir:$configDir}'
+  --argjson maxItems "$max_items" '
+  split("\n") | map(select(length > 0) | split("\t")) as $rows
+  | ($rows | map(select(.[0] == "E"))) as $events
+  | {
+      version: $version,
+      pending: $pending,
+      updateLog: (if $hasLog then $log else "" end),
+      configDir: $configDir,
+      history: [ $events | reverse[] | . as $e | {
+        kind: $e[2], from: $e[3], to: $e[4], updatedAt: ($e[5] | tonumber),
+        notesUrl: ($repo + "/releases/tag/v" + $e[4]),
+        notes: [ $rows[] | select(.[0] == "N" and .[1] == $e[1]) | {id: .[2], text: .[3]} ][:$maxItems],
+        packages: [ $rows[] | select(.[0] == "P" and .[1] == $e[1]) | {name: .[2], from: .[3], to: .[4]} ][:$maxItems],
+        configs: [ $rows[] | select(.[0] == "C" and .[1] == $e[1]) | {path: .[2], backup: .[3], time: (.[4] | tonumber), kind: .[5]} ][:$maxItems]
+      } ]
+    }'

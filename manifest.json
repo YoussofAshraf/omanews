@@ -1,18 +1,32 @@
 {
   "schemaVersion": 1,
-  "id": "io.github.youssofashraf.what-changed",
-  "name": "What Changed",
-  "version": "1.0.0",
+  "id": "io.github.youssofashraf.omanews",
+  "name": "omaNews",
+  "version": "2.0.0",
   "author": "YoussofAshraf",
   "license": "MIT",
-  "description": "After an Omarchy update, a badge on the bar opens the new version, what the update changed, and which of your configs it replaced or backed up.",
-  "kinds": ["bar-widget"],
-  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "description": "The news of every Omarchy update: a bar badge after an update, what changed (filterable by shell, look & feel, apps, hardware, system, security), which of your configs were replaced, and a history of every version. Maximizes to full screen and zooms.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
   "barWidget": {
-    "displayName": "What Changed",
-    "description": "Shows what the last Omarchy update changed",
+    "displayName": "omaNews",
+    "description": "What changed in each Omarchy update",
     "category": "System",
-    "aliases": ["release notes", "changelog", "update", "what's new"],
+    "aliases": [
+      "news",
+      "release notes",
+      "changelog",
+      "update",
+      "what's new",
+      "what changed",
+      "history",
+      "filter",
+      "zoom"
+    ],
     "allowMultiple": false,
     "defaultSection": "right"
   }
