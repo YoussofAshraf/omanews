@@ -227,3 +227,66 @@ function filterNotes(notes, category) {
 }
 
 function isCategory(c) { return c === "all" || CATEGORIES.indexOf(c) >= 0 }
+
+// ---------- Search ----------
+// A query is up to 12 words; an item matches when every word appears in it,
+// in any order, ignoring case. Plain substring tests: no regular expression
+// is ever built from what the user types.
+var MAX_QUERY = 120
+
+function queryWords(query) {
+  var q = String(query === undefined || query === null ? "" : query).slice(0, MAX_QUERY).toLowerCase().trim()
+  if (!q) return []
+  return q.split(/\s+/).slice(0, 12)
+}
+
+// Spaces, hyphens and underscores don't count, so "titlebar" finds
+// "title bar" and "wi-fi" finds "WiFi".
+function compact(s) { return s.replace(/[\s_-]+/g, "") }
+
+function matchesWords(text, words) {
+  if (words.length === 0) return true
+  var t = String(text || "").toLowerCase()
+  var tc = compact(t)
+  for (var i = 0; i < words.length; i++) {
+    if (t.indexOf(words[i]) >= 0) continue
+    var w = compact(words[i])
+    if (!w || tc.indexOf(w) < 0) return false
+  }
+  return true
+}
+
+function searchNotes(notes, query) {
+  var words = queryWords(query)
+  if (words.length === 0) return notes || []
+  return (notes || []).filter(function(n) { return matchesWords(n.text, words) })
+}
+
+function searchPackages(packages, query) {
+  var words = queryWords(query)
+  if (words.length === 0) return packages || []
+  return (packages || []).filter(function(p) { return matchesWords(p.name + " " + p.from + " " + p.to, words) })
+}
+
+function searchConfigs(configs, query) {
+  var words = queryWords(query)
+  if (words.length === 0) return configs || []
+  return (configs || []).filter(function(c) { return matchesWords(c.path, words) })
+}
+
+// Each update keeps its own query: { "<version>@<time>": "query" }, bounded.
+function withQuery(map, key, query) {
+  var out = {}, n = 0
+  var q = String(query || "").slice(0, MAX_QUERY)
+  for (var k in map) {
+    if (!Object.prototype.hasOwnProperty.call(map, k) || k === key || n >= MAX_HISTORY) continue
+    if (typeof map[k] === "string" && map[k]) { out[k] = map[k]; n++ }
+  }
+  if (key && q) out[key] = q
+  return out
+}
+
+function queryFor(map, key) {
+  if (!map || !key || !Object.prototype.hasOwnProperty.call(map, key)) return ""
+  return typeof map[key] === "string" ? map[key] : ""
+}

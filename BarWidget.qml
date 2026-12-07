@@ -70,8 +70,28 @@ BarWidget {
   readonly property bool unseen: stateLoaded && Model.isUnseen(latest, seenKey, Date.now())
   readonly property bool showWhenSeen: setting("showWhenSeen", true) !== false
   readonly property int firstNotes: Math.max(1, Number(setting("firstNotes", 6)) || 6)
-  readonly property var counts: Model.categoryCounts(selected ? selected.notes : [])
-  readonly property var shownNotes: selected ? Model.filterNotes(selected.notes, filter) : []
+  // Search: each update keeps its own query for the session, so switching
+  // between versions in the history doesn't lose what you typed for each.
+  property var queries: ({})
+  readonly property string currentKey: Model.updateKey(selected)
+  readonly property string query: Model.queryFor(queries, currentKey)
+  readonly property var searchedNotes: selected ? Model.searchNotes(selected.notes, query) : []
+  readonly property var shownConfigs: selected ? Model.searchConfigs(selected.configs, query) : []
+  readonly property var shownPackages: selected ? Model.searchPackages(selected.packages, query) : []
+
+  readonly property var counts: Model.categoryCounts(searchedNotes)
+  readonly property var shownNotes: Model.filterNotes(searchedNotes, filter)
+
+  function setQuery(q) {
+    var next = Model.withQuery(queries, currentKey, q)
+    if (Model.queryFor(next, currentKey) === query) return
+    queries = next
+    notesExpanded = false
+    flick.contentY = 0
+  }
+
+  // Put the selected update's own query in the box when the selection changes.
+  onCurrentKeyChanged: if (searchField.text !== query) searchField.text = query
   readonly property var chipKeys: ["all"].concat(Model.CATEGORIES)
 
   function setFilter(key) {
@@ -270,6 +290,7 @@ BarWidget {
   // omarchy-shell io.github.youssofashraf.omanews maximize  switch between the small card and full screen
   // omarchy-shell io.github.youssofashraf.omanews zoomIn | zoomOut | zoomReset
   // omarchy-shell io.github.youssofashraf.omanews filter shell   (all, shell, ui, apps, hardware, system, security, other)
+  // omarchy-shell io.github.youssofashraf.omanews search "dock"  (searches the update on screen)
   ShellIpc {
     target: root.pluginId
     function refresh(): void { root.broadcast("refresh") }
@@ -279,6 +300,7 @@ BarWidget {
     function zoomOut(): void { root.zoomOut() }
     function zoomReset(): void { root.zoomReset() }
     function filter(category: string): void { root.setFilter(String(category)) }
+    function search(text: string): void { searchField.text = String(text).slice(0, Model.MAX_QUERY) }
   }
 
   // ---------- Bar ----------
@@ -430,12 +452,15 @@ BarWidget {
 
   // ---------- Card ----------
 
-  PopupCard {
+  // A KeyboardPanel rather than a PopupCard: it takes keyboard focus as it
+  // opens, so you can type into the search box straight away.
+  KeyboardPanel {
     id: popup
     anchorItem: root
     bar: root.bar
     owner: root
     open: root.popupOpen
+    focusTarget: searchField
 
     readonly property real gap: Style.space(10)
     // The sidebar grows with the text, but never past a third of the card.
@@ -448,7 +473,7 @@ BarWidget {
     // Maximized takes all the height the screen has; the small card fits its content.
     contentHeight: root.maximized
       ? popup.fittedContentHeight(100000)
-      : popup.fittedContentHeight(head.implicitHeight + naturalBody + actions.implicitHeight + gap * 2, Style.space(600))
+      : popup.fittedContentHeight(head.implicitHeight + (searchField.visible ? searchField.height + gap : 0) + naturalBody + actions.implicitHeight + gap * 2, Style.space(600))
 
     Behavior on contentWidth { NumberAnimation { duration: Style.duration(180); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
     Behavior on contentHeight { NumberAnimation { duration: Style.duration(180); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
@@ -597,11 +622,40 @@ BarWidget {
       color: Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.12)
     }
 
+    // Search the update on screen: its changes, configs and packages.
+    TextField {
+      id: searchField
+      visible: root.selected !== null && (root.maximized || !root.showHistory)
+      anchors.top: head.bottom
+      anchors.topMargin: popup.gap
+      anchors.right: parent.right
+      width: root.maximized ? parent.width - popup.sidebarWidth - Style.space(25) : parent.width
+      height: visible ? implicitHeight : 0
+      foreground: Commons.Color.popups.text
+      font.family: Style.font.family
+      font.pixelSize: Model.zoomed(Style.font.body, root.zoom)
+      maximumLength: Model.MAX_QUERY
+      placeholderText: root.selected ? strings.t("search.placeholder").arg(root.selected.to) : ""
+      onTextChanged: root.setQuery(text)
+      // Esc clears the search first, then closes the card.
+      Keys.onEscapePressed: function(event) {
+        if (text !== "") text = ""
+        else root.close()
+        event.accepted = true
+      }
+      Keys.onPressed: function(event) {
+        if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_F) { selectAll(); event.accepted = true }
+        else if ((event.modifiers & Qt.ControlModifier) && (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal)) { root.zoomIn(); event.accepted = true }
+        else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_Minus) { root.zoomOut(); event.accepted = true }
+        else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_0) { root.zoomReset(); event.accepted = true }
+      }
+    }
+
     // The news of the selected version.
     Flickable {
       id: flick
       visible: root.maximized || !root.showHistory
-      anchors.top: head.bottom
+      anchors.top: searchField.visible ? searchField.bottom : head.bottom
       anchors.topMargin: popup.gap
       anchors.right: parent.right
       anchors.bottom: actions.top
@@ -666,7 +720,7 @@ BarWidget {
               anchors.right: parent.right
               font.bold: false
               text: !root.selected ? ""
-                : root.filter === "all"
+                : root.filter === "all" && root.query === ""
                   ? strings.tn("notes.count", root.selected.notes.length).arg(Commons.I18n.formatNumber(root.selected.notes.length))
                   : strings.t("notes.filtered").arg(Commons.I18n.formatNumber(root.shownNotes.length)).arg(Commons.I18n.formatNumber(root.selected.notes.length))
             }
@@ -674,7 +728,7 @@ BarWidget {
 
           // Filters: one chip per kind of change this version has.
           Flow {
-            visible: root.selected !== null && root.selected.notes.length > 0
+            visible: root.selected !== null && root.searchedNotes.length > 0
             width: parent.width
             spacing: Style.space(4)
             bottomPadding: Style.space(4)
@@ -699,6 +753,7 @@ BarWidget {
           Dim {
             visible: root.selected !== null && root.shownNotes.length === 0
             text: !root.selected ? ""
+              : root.query !== "" && root.searchedNotes.length === 0 ? strings.t("search.none").arg(root.query)
               : root.selected.notes.length > 0 ? strings.t("notes.noneInFilter").arg(strings.t("cat." + root.filter))
               : root.selected.kind === "installed" ? strings.t("notes.install") : strings.t("notes.none")
           }
@@ -745,11 +800,12 @@ BarWidget {
           }
         }
 
-        PanelSeparator { visible: root.selected !== null; width: parent.width }
+        PanelSeparator { visible: configsSection.visible; width: parent.width }
 
-        // Your configs
+        // Your configs (hidden while a search finds none of them)
         Column {
-          visible: root.selected !== null
+          id: configsSection
+          visible: root.selected !== null && (root.query === "" || root.shownConfigs.length > 0)
           width: parent.width
           spacing: Style.space(6)
 
@@ -761,7 +817,7 @@ BarWidget {
           }
 
           Repeater {
-            model: root.selected ? root.selected.configs : []
+            model: root.shownConfigs
             delegate: Row {
               id: cfgRow
               required property var modelData
@@ -807,11 +863,11 @@ BarWidget {
           }
         }
 
-        PanelSeparator { visible: root.selected !== null && root.selected.packages.length > 0; width: parent.width }
+        PanelSeparator { visible: root.shownPackages.length > 0; width: parent.width }
 
         // Other Omarchy packages in the same run
         Column {
-          visible: root.selected !== null && root.selected.packages.length > 0
+          visible: root.shownPackages.length > 0
           width: parent.width
           spacing: Style.space(3)
 
@@ -827,7 +883,7 @@ BarWidget {
             rowSpacing: 0
 
             Repeater {
-              model: root.selected ? root.selected.packages : []
+              model: root.shownPackages
               delegate: Item {
                 required property var modelData
                 width: pkgFlow.itemWidth

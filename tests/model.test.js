@@ -2,7 +2,7 @@
 const fs = require("fs")
 const src = fs.readFileSync(__dirname + "/../Model.js", "utf8").replace(".pragma library", "")
 const M = {}
-new Function("exports", src + "\nObject.assign(exports,{parse,parseStored,mergeHistory,sameHistory,updateKey,isUnseen,shortPath,dirOf,compareArgv,DIFF_SCRIPT,clampZoom,stepZoom,zoomed,ZOOM_MIN,ZOOM_MAX,categorize,categoryCounts,filterNotes,isCategory,CATEGORIES})")(M)
+new Function("exports", src + "\nObject.assign(exports,{parse,parseStored,mergeHistory,sameHistory,updateKey,isUnseen,shortPath,dirOf,compareArgv,DIFF_SCRIPT,clampZoom,stepZoom,zoomed,ZOOM_MIN,ZOOM_MAX,categorize,categoryCounts,filterNotes,isCategory,CATEGORIES,queryWords,searchNotes,searchPackages,searchConfigs,withQuery,queryFor,MAX_QUERY})")(M)
 
 const ev = {
   kind: "upgraded", from: "4.5.0", to: "4.6.0", updatedAt: 1796549455,
@@ -87,6 +87,19 @@ const cases = [
   ["counts add up", (() => { const c = M.categoryCounts(r.notes.concat([{ text: "Move the dock" }])); return c.all === 3 && M.CATEGORIES.reduce((a, k) => a + c[k], 0) === 3 && c.shell === 1 })()],
   ["filter", M.filterNotes([{ text: "Move the dock" }, { text: "Tune zram" }], "shell").length === 1 && M.filterNotes([{ text: "x" }], "all").length === 1 && M.filterNotes(null, "ui").length === 0],
   ["isCategory rejects junk", M.isCategory("shell") && M.isCategory("all") && !M.isCategory("__proto__") && !M.isCategory("toString")],
+  ["search: empty query keeps all", M.searchNotes(r.notes, "").length === 2 && M.searchNotes(r.notes, "   ").length === 2 && M.searchNotes(r.notes, null).length === 2],
+  ["search: case-insensitive", M.searchNotes([{ text: "Move the Dock" }], "dock").length === 1],
+  ["search: every word, any order", M.searchNotes([{ text: "Move the dock to the right" }, { text: "Move the bar" }], "right move").length === 1],
+  ["search: spelling of spaces and hyphens", M.searchNotes([{ text: "Use the system title bar" }], "titlebar").length === 1 && M.searchNotes([{ text: "Enable WiFi power save" }], "wi-fi").length === 1 && M.searchNotes([{ text: "x" }], "-").length === 0],
+  ["search: no match", M.searchNotes([{ text: "Move the dock" }], "zram").length === 0],
+  ["search: regex characters are literal", M.searchNotes([{ text: "Tune zram (8 GiB)" }, { text: "a.b" }], "(8").length === 1 && M.searchNotes([{ text: "axb" }], "a.b").length === 0 && M.searchNotes([{ text: "x" }], "[").length === 0],
+  ["search: markup is just text", M.searchNotes([{ text: '<b>bold</b>' }], "<b>").length === 1],
+  ["search: query bounded", M.queryWords("x".repeat(5000))[0].length === M.MAX_QUERY && M.queryWords(Array(50).fill("a").join(" ")).length === 12],
+  ["search: packages and configs", M.searchPackages(r.packages, "settings").length === 1 && M.searchPackages(r.packages, "4.6").length === 1 && M.searchConfigs(r.configs, "monitors").length === 1 && M.searchConfigs(r.configs, "kitty").length === 0],
+  ["queries per update", (() => { let m = M.withQuery({}, "a@1", "dock"); m = M.withQuery(m, "b@2", "zram"); return M.queryFor(m, "a@1") === "dock" && M.queryFor(m, "b@2") === "zram" })()],
+  ["clearing a query drops it", !("a@1" in M.withQuery({ "a@1": "dock" }, "a@1", ""))],
+  ["queries ignore proto keys", M.queryFor({}, "__proto__") === "" && M.queryFor({}, "toString") === "" && M.queryFor(M.withQuery({}, "__proto__", "x"), "constructor") === ""],
+  ["queries bounded", Object.keys(Array.from({ length: 80 }).reduce((m, _, i) => M.withQuery(m, "k" + i, "q"), {})).length <= 51],
   ["compare passes paths as args, not script", argv.slice(-2).join("|") === "/h/.config/a$(id).bak.1|/h/.config/a$(id)" && !M.DIFF_SCRIPT.includes("$(id)")],
 ]
 let failed = 0

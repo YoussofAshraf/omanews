@@ -72,5 +72,7 @@
   "cat.hardware.tip": "Fixes for particular laptops, GPUs, Wi-Fi, audio, cameras and power",
   "cat.system.tip": "Kernel, boot, memory, disks, packages and services",
   "cat.security.tip": "Admin rights, polkit, fingerprint, FIDO2 and permissions",
-  "cat.other.tip": "Changes that fit no other group"
+  "cat.other.tip": "Changes that fit no other group",
+  "search.placeholder": "Search %1's changes, configs and packages",
+  "search.none": "Nothing in this update matches “%1”."
 }

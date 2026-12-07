@@ -1,6 +1,6 @@
 # omaNews
 
-The news of every [Omarchy](https://omarchy.org) update, on your bar. You can filter it by kind of change, read it full screen, and zoom the text.
+The news of every [Omarchy](https://omarchy.org) update, on your bar. You can search it, filter it by kind of change, read it full screen, and zoom the text.
 
 After an update, the newspaper icon on the bar gets a small dot. Click it to see what the update did:
 
@@ -13,6 +13,16 @@ After an update, the newspaper icon on the bar gets a small dot. Click it to see
 Opening the card clears the dot. If some migrations still need to run, the card says so and gives you a **Run now** button.
 
 ![omaNews card](preview.png)
+
+### Search
+
+Each update has its own search box at the top of its news, ready to type into as soon as the card opens. It searches that update's changes, configs and packages as you type:
+
+- Every word must appear, in any order, and case doesn't matter. `dock right` finds "Move the dock to the right…".
+- Spaces and hyphens don't matter either, so `titlebar` also finds "title bar" and `wifi` finds "Wi-Fi".
+- The filter chips recount to show only what matches, so you can search and filter together.
+- Each version in the history keeps its own search while the shell is running, so switching versions doesn't lose what you typed.
+- **Esc** clears the search, and a second **Esc** closes the card. **Ctrl+F** selects the search text.
 
 ### Filters
 
@@ -32,7 +42,7 @@ Each change goes into one group, chosen from its wording. Chips with no changes 
 
 ### Zoom
 
-The 󰛬 and 󰛭 buttons in the card's header make the text smaller or larger, from 70% to 200%. You can also hold **Ctrl** and scroll anywhere on the card. Click the percentage to go back to 100%. The card, its columns and the history sidebar resize with the text, and omaNews remembers your zoom.
+The 󰛬 and 󰛭 buttons in the card's header make the text smaller or larger, from 70% to 200%. You can also hold **Ctrl** and scroll anywhere on the card, or press **Ctrl +**, **Ctrl −** and **Ctrl 0** while typing in the search box. Click the percentage to go back to 100%. The card, its columns and the history sidebar resize with the text, and omaNews remembers your zoom.
 
 ### History
 
@@ -113,6 +123,7 @@ omarchy-shell io.github.youssofashraf.omanews maximize   # switch between the sm
 omarchy-shell io.github.youssofashraf.omanews refresh    # check again now
 omarchy-shell io.github.youssofashraf.omanews zoomIn     # also zoomOut, zoomReset
 omarchy-shell io.github.youssofashraf.omanews filter ui  # all, shell, ui, apps, hardware, system, security, other
+omarchy-shell io.github.youssofashraf.omanews search "dock"   # search the update on screen
 ```
 
 To get the dot the moment an update finishes, add this line to `~/.config/omarchy/hooks/post-update`:
@@ -137,7 +148,7 @@ omaNews ships in English and Arabic and follows the language set in Omarchy. To 
 ## Development
 
 ```bash
-node tests/model.test.js      # parsing, bounds, history merge, badge, zoom, categories
+node tests/model.test.js      # parsing, bounds, history merge, badge, zoom, categories, search
 bash tests/collect.test.sh    # collector against a fake Omarchy tree with three versions
 omarchy plugin validate .
 ```
