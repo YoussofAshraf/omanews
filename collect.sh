@@ -1,10 +1,12 @@
 #!/bin/bash
 # omaNews collector: prints one JSON object describing every Omarchy install
-# or update pacman's log remembers (newest first), each with what it changed.
+# or update it can find (newest first), each with what it changed.
 #
 # Read-only, no network. It reads only Omarchy's own files:
 #   - pacman's log: when the omarchy package moved, and which omarchy-*
 #     packages moved with it;
+#   - the git reflog of $OMARCHY_PATH, when Omarchy runs from a checkout: when
+#     each pull moved it. This replaces the package's versions and dates;
 #   - $OMARCHY_PATH/migrations: the line each migration prints says what it
 #     does; the markers in ~/.local/state/omarchy/migrations say when it ran,
 #     which ties it to the update it ran after;
@@ -60,9 +62,48 @@ fi
 re_main='^\[[^]]+\] \[ALPM\] (installed|upgraded|downgraded|reinstalled) omarchy(-dev)? \(([^ )]+)( -> ([^ )]+))?\)'
 re_pkg='^\[[^]]+\] \[ALPM\] (upgraded|downgraded|installed) (omarchy-[A-Za-z0-9_.+-]+) \(([^ )]+)( -> ([^ )]+))?\)'
 
+# A git checkout updates by pulling, which pacman never sees. Omarchy treats
+# any OMARCHY_PATH but the package's as one (omarchy-update-dev). Never let git
+# fetch: a blobless clone would otherwise go to the network for a missing file.
+git_dir=${OMARCHY_PATH%/}
+repo_git() {
+  GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 git -C "$git_dir" --no-pager \
+    -c log.showSignature=false "$@" 2>/dev/null
+}
+
+# The version a commit shipped, or its short hash if it can't be read.
+version_at() {
+  local v
+  v=$(repo_git show "$1:version" | head -n 1)
+  [[ $v =~ ^[0-9A-Za-z._-]{1,40}$ ]] || v=${1:0:7}
+  printf '%s' "$v"
+}
+
+# Reflog entries that moved the checkout, oldest first. A clone is the install.
+# A checkout or reset is "moved": shown only if migrations or backups followed.
+git_kind=() git_old=() git_new=() git_epoch=()
+if [[ $git_dir != /usr/share/omarchy && -e $git_dir/.git ]]; then
+  before=""
+  while IFS=$'\t' read -r sha selector subject; do
+    [[ $selector =~ @\{([0-9]+) ]] || continue
+    when=${BASH_REMATCH[1]}
+    case $subject in
+      clone:*) kind=installed ;;
+      pull*"(start)"* | pull*"(pick)"*) continue ;; # a rebasing pull ends in "(finish)"
+      pull* | merge\ *) kind=upgraded ;;
+      checkout:* | reset:*) kind=moved ;;
+      *) before=$sha; continue ;;
+    esac
+    if [[ $kind == installed || $sha != "$before" ]]; then
+      git_kind+=("$kind"); git_old+=("$before"); git_new+=("$sha"); git_epoch+=("$when")
+    fi
+    before=$sha
+  done < <(repo_git log -g -n 2000 --date=unix --format='%H%x09%gd%x09%gs' HEAD -- | tac)
+fi
+
 # Events in log order (the log's order, not the clock's: an install from the
 # live ISO can be stamped in another time zone than the update after it).
-ev_kind=() ev_from=() ev_to=() ev_epoch=()
+ev_kind=() ev_from=() ev_to=() ev_epoch=() ev_commit=()
 for i in "${!log_lines[@]}"; do
   [[ ${log_lines[$i]} =~ $re_main ]] || continue
   ev_kind+=("${BASH_REMATCH[1]}")
@@ -73,6 +114,18 @@ for i in "${!log_lines[@]}"; do
   fi
   ev_epoch+=("${log_times[$i]:-0}")
 done
+
+# The checkout's own history wins over the package's: it is the code that runs.
+if (( ${#git_kind[@]} )); then
+  ev_kind=("${git_kind[@]}") ev_epoch=("${git_epoch[@]}") ev_from=() ev_to=()
+  start=$(( ${#git_kind[@]} > max_events ? ${#git_kind[@]} - max_events : 0 ))
+  for (( i = start; i < ${#git_kind[@]}; i++ )); do
+    [[ -n ${git_old[i]} ]] && ev_from[i]=$(version_at "${git_old[i]}") || ev_from[i]=""
+    ev_to[i]=$(version_at "${git_new[i]}")
+    ev_commit[i]=${git_new[i]:0:7}
+  done
+  version=$(version_at HEAD)
+fi
 n=${#ev_kind[@]}
 first=$(( n > max_events ? n - max_events : 0 ))
 
@@ -101,7 +154,7 @@ event_for() {
 
 out=()
 for (( i = first; i < n; i++ )); do
-  out+=("E"$'\t'"$i"$'\t'"${ev_kind[i]}"$'\t'"$(clip "${ev_from[i]}")"$'\t'"$(clip "${ev_to[i]}")"$'\t'"${ev_epoch[i]}")
+  out+=("E"$'\t'"$i"$'\t'"${ev_kind[i]}"$'\t'"$(clip "${ev_from[i]}")"$'\t'"$(clip "${ev_to[i]}")"$'\t'"${ev_epoch[i]}"$'\t'"${ev_commit[i]-}")
 done
 
 # Other omarchy-* packages that moved in the same run (within 15 minutes).
@@ -185,11 +238,15 @@ printf '%s\n' "${out[@]+"${out[@]}"}" | jq -R -s -c \
       pending: $pending,
       hasUpdateLog: $hasLog,
       configDir: $configDir,
-      history: [ $events | reverse[] | . as $e | {
-        kind: $e[2], from: $e[3], to: $e[4], updatedAt: ($e[5] | tonumber),
-        notesUrl: ($repo + "/releases/tag/v" + $e[4]),
+      history: [ $events | reverse[] | . as $e | ($e[6] // "") as $commit | {
+        kind: $e[2], from: $e[3], to: $e[4], updatedAt: ($e[5] | tonumber), commit: $commit,
+        # A pull that kept the version number has no release of its own.
+        notesUrl: (if $commit == "" or ($e[3] != $e[4] and ($e[4] | test("^[0-9]+([.][0-9]+)+$")))
+                   then $repo + "/releases/tag/v" + $e[4] else "" end),
         notes: [ $rows[] | select(.[0] == "N" and .[1] == $e[1]) | {id: .[2], text: .[3]} ][:$maxItems],
         packages: [ $rows[] | select(.[0] == "P" and .[1] == $e[1]) | {name: .[2], from: .[3], to: .[4]} ][:$maxItems],
         configs: [ $rows[] | select(.[0] == "C" and .[1] == $e[1]) | {path: .[2], backup: .[3], time: (.[4] | tonumber), kind: .[5]} ][:$maxItems]
-      } ]
+      } | if .kind != "moved" then .
+          elif (.notes + .configs) == [] then empty
+          else .kind = "upgraded" end ]
     }'

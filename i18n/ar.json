@@ -3,11 +3,12 @@
   "tooltip.new": "تم تحديث Omarchy إلى %1: اطّلع على الجديد",
   "title": "Omarchy %1",
   "subtitle": "تم التحديث من %1 · %2",
+  "subtitle.pulled": "سُحب %1 · %2",
   "subtitle.downgraded": "تم الرجوع من %1 · %2",
   "subtitle.reinstalled": "أُعيد التثبيت · %1",
   "subtitle.installed": "ثُبّت · %1",
   "loading": "جارٍ قراءة تحديثات Omarchy…",
-  "empty": "لم يُعثر على أي تحديث لـ Omarchy في سجل الحزم بعد.",
+  "empty": "لم يُعثر على أي تحديث لـ Omarchy على هذا الجهاز بعد.",
   "section.notes": "الجديد",
   "notes.count": {
     "zero": "%1 تغيير",

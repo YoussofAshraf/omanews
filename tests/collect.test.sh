@@ -5,6 +5,7 @@
 set -uo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+export OMARCHY_PATH=/usr/share/omarchy # package install unless a case says otherwise
 mkdir -p "$t/mig" "$t/state" "$t/cfg/hypr" "$t/cfg/kitty"
 
 ins=$(date -d '2026-11-22T20:43:54+0000' +%s)
@@ -62,4 +63,31 @@ if [[ $(log_case "$t/update.log") == true && $(log_case "$t/link.log") == false 
 
 empty=$(WC_PACMAN_LOG=/nonexistent WC_MIGRATIONS="$t/mig" WC_MIGRATION_STATE="$t/state" WC_CONFIG_DIR="$t/cfg" WC_PKG_VERSION="" WC_PKG_URL="" bash "$here/collect.sh" 2>/dev/null)
 if jq -e '.history == []' >/dev/null <<<"$empty"; then echo "ok   no pacman log -> empty history"; else echo "FAIL no pacman log"; failed=1; fi
+
+# A git checkout: no omarchy lines in pacman's log, so the reflog is the record.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+at() { local when=$1; shift; GIT_COMMITTER_DATE="@$when +0000" git "$@" >/dev/null 2>&1; }
+up="$t/up" co="$t/checkout"
+git init -q -b master "$up"; mkdir "$up/migrations" "$t/gstate"
+release() { echo "$1" > "$up/version"; echo "echo \"$3\"" > "$up/migrations/$2.sh"; git -C "$up" add -A; git -C "$up" commit -qm "$2"; }
+release 3.0.0 10 "Shipped with the clone"
+at 1790000000 clone "file://$up" "$co"
+release 3.1.0 20 "First pull"
+at 1791000000 -C "$co" pull --ff-only
+release 3.1.0 30 "Second pull"
+at 1792000000 -C "$co" pull --autostash
+at 1792500000 -C "$co" pull --ff-only          # already up to date: no event
+at 1793000000 -C "$co" checkout -b mine        # same commit: no event
+at 1793500000 -C "$co" reset --hard HEAD~1     # moved, nothing ran: no event
+touch -d @1790000030 "$t/gstate/10.sh"; touch -d @1791000060 "$t/gstate/20.sh"; touch -d @1792000060 "$t/gstate/30.sh"
+json=$(OMARCHY_PATH="$co" WC_PACMAN_LOG=/dev/null WC_MIGRATIONS="$up/migrations" WC_MIGRATION_STATE="$t/gstate" \
+  WC_CONFIG_DIR="$t/none" WC_UPDATE_LOG="$t/none.log" WC_PKG_VERSION="" WC_PKG_URL="" bash "$here/collect.sh")
+check "git: one event per pull"       '[.history[].kind] == ["upgraded","upgraded","installed"]'
+check "git: times from the reflog"    '[.history[].updatedAt] == [1792000000,1791000000,1790000000]'
+check "git: versions at each commit"  '[.history[] | [.from, .to]] == [["3.1.0","3.1.0"],["3.0.0","3.1.0"],["","3.0.0"]]'
+check "git: notes follow the pulls"   '[.history[] | [.notes[].id]] == [["30"],["20"],[]]'
+check "git: commit on every entry"    'all(.history[]; .commit | test("^[0-9a-f]{7}$"))'
+check "git: release link on a bump only" '.history[0].notesUrl == "" and (.history[1].notesUrl | endswith("/v3.1.0"))'
+check "git: current version"          '.version == "3.1.0"'
 exit $failed

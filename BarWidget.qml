@@ -217,6 +217,7 @@ BarWidget {
     if (e.kind === "installed") return strings.t("subtitle.installed").arg(formatTime(e.updatedAt))
     if (e.from && e.kind === "downgraded") return strings.t("subtitle.downgraded").arg(e.from).arg(formatTime(e.updatedAt))
     if (e.from && e.from !== e.to) return strings.t("subtitle").arg(e.from).arg(formatTime(e.updatedAt))
+    if (e.commit) return strings.t("subtitle.pulled").arg(e.commit).arg(formatTime(e.updatedAt))
     return strings.t("subtitle.reinstalled").arg(formatTime(e.updatedAt))
   }
 

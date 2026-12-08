@@ -3,11 +3,12 @@
   "tooltip.new": "Omarchy updated to %1: see what's new",
   "title": "Omarchy %1",
   "subtitle": "Updated from %1 · %2",
+  "subtitle.pulled": "Pulled %1 · %2",
   "subtitle.downgraded": "Rolled back from %1 · %2",
   "subtitle.reinstalled": "Reinstalled · %1",
   "subtitle.installed": "Installed · %1",
   "loading": "Reading Omarchy's updates…",
-  "empty": "No Omarchy update found in the package log yet.",
+  "empty": "No Omarchy update found on this machine yet.",
   "section.notes": "What's new",
   "notes.count": {
     "one": "%1 change",

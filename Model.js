@@ -48,6 +48,8 @@ function entry(e) {
     from: str(e.from, 40),
     to: to,
     updatedAt: at,
+    // Set only for a git checkout: the commit the pull landed on.
+    commit: /^[0-9a-f]{7,40}$/.test(e.commit) ? e.commit : "",
     notesUrl: URL_RE.test(url) ? url : "",
     packages: list(e.packages, function(p) {
       var name = str(p.name, 80)

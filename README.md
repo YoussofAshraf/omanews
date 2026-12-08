@@ -48,6 +48,8 @@ The 󰛬 and 󰛭 buttons in the card's header make the text smaller or larger, 
 
 The history button (󰋚) lists every Omarchy install and update on this machine, newest first: the version change, when it happened, and how many changes and configs it touched. Click one to read its news. The **‹** button takes you back to the latest update.
 
+If you run Omarchy from a git checkout, each pull is one entry. Git expires old reflog entries (after 90 days by default), but entries omaNews has already saved stay.
+
 omaNews saves the news of each version as it finds it. Older versions stay in the history even after pacman's log rotates them out.
 
 ### Maximize
@@ -70,6 +72,7 @@ It only reads Omarchy's own files and never sends anything over the network:
 | What's new | `$OMARCHY_PATH/migrations/*.sh`: the line each migration prints. Each migration is matched to the update it ran after, using the marker Omarchy leaves in `~/.local/state/omarchy/migrations` |
 | Your configs | `~/.config/**/<file>.bak.<unix time>` files from the hour after each update. These are the backups `omarchy-refresh-config` and migrations leave |
 | Also updated | `omarchy-*` packages in the same pacman run |
+| Git checkouts | When `OMARCHY_PATH` isn't `/usr/share/omarchy`, versions and dates come from the checkout's `git reflog` (each pull, and the `version` file at that commit) instead of pacman's log. Git is never allowed to fetch |
 | Update log | `/tmp/omarchy-update.log`, which `omarchy update` writes. It's read only when you press **Update log**, and only after the checks below |
 
 ### The update log is checked before it's shown
@@ -115,7 +118,7 @@ omaNews changes no configs, so there's nothing else to undo.
 
 omaNews only uses what every Omarchy install already has:
 
-- `bash`, `jq`, `pacman`, and GNU `coreutils`, `findutils`, `grep`, `sed` and `gawk`, which read the update data
+- `bash`, `jq`, `pacman`, `git`, and GNU `coreutils`, `findutils`, `grep`, `sed` and `gawk`, which read the update data
 - `python3`, which reads the update log safely (Omarchy depends on it)
 - `xdg-open`, which opens release notes and config folders
 - `xdg-terminal-exec`, `diff` and `less`, which show **Compare**. If [`delta`](https://github.com/dandavison/delta) is installed, Compare uses it
@@ -163,7 +166,7 @@ omaNews ships in English and Arabic and follows the language set in Omarchy. To 
 
 ```bash
 node tests/model.test.js      # parsing, bounds, history merge, badge, zoom, categories, search
-bash tests/collect.test.sh    # collector against a fake Omarchy tree with three versions
+bash tests/collect.test.sh    # collector against a fake Omarchy tree with three versions, and a git checkout
 bash tests/read-log.test.sh   # the log reader refuses symlinks, FIFOs, shared and linked files
 omarchy plugin validate .
 ```

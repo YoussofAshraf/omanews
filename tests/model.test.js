@@ -26,6 +26,8 @@ const argv = M.compareArgv({ path: "/h/.config/a$(id)", backup: "/h/.config/a$(i
 const day = 86400 * 1000
 const now = 1796549455 * 1000
 
+if (one({ commit: "1ec1e87" }).commit !== "1ec1e87" || one({ commit: "<b>x" }).commit !== "") throw new Error("commit is not validated")
+
 // History round trip through the state file keeps order and content.
 const saved = JSON.parse(JSON.stringify(rep.history))
 const restored = M.parseStored(saved)
